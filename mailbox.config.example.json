@@ -1,0 +1,4 @@
+{
+  "channel": "agent-wechat",
+  "filter": { "denyAuthors": [], "allowAuthors": [], "denyKeywords": [], "sinceDays": 30 }
+}

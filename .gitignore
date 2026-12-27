@@ -1,0 +1,13 @@
+node_modules/
+data/
+tools/
+proxy-tools/
+login-qr*.png
+*.config.json
+!mailbox.config.example.json
+all_keys.json
+*.db
+*.db-wal
+*.db-shm
+.env
+.DS_Store

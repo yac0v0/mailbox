@@ -1,0 +1,33 @@
+{
+  "name": "mailbox",
+  "version": "0.1.0",
+  "description": "Mailbox — a read-only WeChat Moments kernel SDK for AI agents, with incremental sync, privacy filtering, HTTP API, and MCP support.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "mailbox": "bin/mailbox.js",
+    "mailbox-mcp": "bin/mailbox-mcp.js"
+  },
+  "scripts": {
+    "start": "node bin/mailbox.js serve",
+    "mcp": "node bin/mailbox-mcp.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "wechat",
+    "moments",
+    "ai-agent",
+    "mcp",
+    "sdk",
+    "read-only",
+    "privacy",
+    "nodejs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yac0v0/mailbox.git"
+  }
+}
