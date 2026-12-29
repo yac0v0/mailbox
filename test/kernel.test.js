@@ -59,3 +59,14 @@ test("HTTP API 只读：POST 被拒", async () => {
   assert.equal(post.status, 405);
   srv.close();
 });
+
+test("隐私过滤不可绕过：get/notices/private", async () => {
+  const notice = { id: "1", kind: "like", momentId: "123", from: "wxid_friend1", fromName: "小明", text: "爬山", at: 9999999999 };
+  const ch = { ...fakeChannel(), listNotices: async () => ({ items: [notice], next: null }) };
+  const k = new MailboxKernel({ channel: ch, filter: { denyAuthors: ["wxid_friend1"] } });
+  await assert.rejects(() => k.get("12345678901234567890"), /filtered/);
+  assert.equal((await k.notices()).items.length, 0);
+  const priv = normalizeMoment({ ...sample, private: true });
+  assert.equal(applyFilter([priv], {}).length, 0);
+  assert.equal(applyFilter([priv], { includePrivate: true }).length, 1);
+});

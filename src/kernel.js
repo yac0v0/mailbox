@@ -1,7 +1,7 @@
 // 内核层：通道抽象 + 归一化 + 隐私过滤 + 增量同步。
 // 新通道（本地数据库等）只需实现 listMoments/getMoment/listNotices/status/events 同名接口。
 import { normalizeMoment, normalizeNotice, summarizeMoment } from "./model.js";
-import { applyFilter } from "./filter.js";
+import { applyFilter, applyNoticeFilter } from "./filter.js";
 
 export class MailboxKernel {
   constructor({ channel, filter = {} }) {
@@ -23,6 +23,11 @@ export class MailboxKernel {
 
   async get(id, { format = "json" } = {}) {
     const m = normalizeMoment(await this.channel.getMoment(id), this.channel.name);
+    if (!applyFilter([m], this.filter).length) {
+      const e = new Error("moment not found or filtered by privacy settings");
+      e.status = 404; e.code = "filtered";
+      throw e;
+    }
     return format === "text" ? summarizeMoment(m) : m;
   }
 
@@ -36,7 +41,7 @@ export class MailboxKernel {
 
   async notices({ limit = 20, before, unread } = {}) {
     const page = await this.channel.listNotices({ limit, before, unread });
-    return { items: page.items.map(normalizeNotice), next: page.next };
+    return { items: applyNoticeFilter(page.items.map(normalizeNotice), this.filter), next: page.next };
   }
 
   async status() {

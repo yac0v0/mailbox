@@ -6,6 +6,7 @@ export function makeFilter(cfg = {}) {
   const keywords = cfg.denyKeywords ?? [];
   const since = cfg.sinceDays ? Date.now() / 1000 - cfg.sinceDays * 86400 : null;
   return (m) => {
+    if (m.private && !cfg.includePrivate) return false;
     if (allow.size && !allow.has(m.author.id)) return false;
     if (deny.has(m.author.id)) return false;
     if (since && m.createdAt && m.createdAt < since) return false;
@@ -16,4 +17,19 @@ export function makeFilter(cfg = {}) {
 export function applyFilter(moments, cfg) {
   const f = makeFilter(cfg);
   return moments.filter(f);
+}
+
+export function applyNoticeFilter(notices, cfg = {}) {
+  const allow = new Set(cfg.allowAuthors ?? []);
+  const deny = new Set(cfg.denyAuthors ?? []);
+  const keywords = cfg.denyKeywords ?? [];
+  const since = cfg.sinceDays ? Date.now() / 1000 - cfg.sinceDays * 86400 : null;
+  return notices.filter((n) => {
+    const id = n.from?.id;
+    if (allow.size && !allow.has(id)) return false;
+    if (deny.has(id)) return false;
+    if (since && n.at && n.at < since) return false;
+    if (keywords.some((k) => (n.text ?? "").includes(k))) return false;
+    return true;
+  });
 }

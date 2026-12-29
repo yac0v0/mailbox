@@ -35,6 +35,7 @@ export function normalizeMoment(raw, channel = "agent-wechat") {
     })),
     likedByMe: Boolean(raw.likedByMe),
     pinned: Boolean(raw.pinned),
+    private: Boolean(raw.private),
     deleted: Boolean(raw.deleted),
   };
 }
