@@ -88,6 +88,8 @@ npm test                      # 测试
 { "filter": { "denyAuthors": [], "allowAuthors": [], "denyKeywords": [], "sinceDays": 30 } }
 ```
 
+过滤在内核层对所有入口生效（list / get / search / notices / 同步）：黑名单好友的动态整条不返回；其在别人公开动态里的点赞、评论、以及被回复时暴露的身份也一并剔除，命中关键词的评论同样不返回。私密动态默认不返回（`includePrivate: true` 才放行）。
+
 ## 架构
 
 ```

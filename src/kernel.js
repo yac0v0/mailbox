@@ -22,8 +22,9 @@ export class MailboxKernel {
   }
 
   async get(id, { format = "json" } = {}) {
-    const m = normalizeMoment(await this.channel.getMoment(id), this.channel.name);
-    if (!applyFilter([m], this.filter).length) {
+    const raw = normalizeMoment(await this.channel.getMoment(id), this.channel.name);
+    const [m] = applyFilter([raw], this.filter);
+    if (!m) {
       const e = new Error("moment not found or filtered by privacy settings");
       e.status = 404; e.code = "filtered";
       throw e;

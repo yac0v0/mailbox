@@ -70,3 +70,36 @@ test("隐私过滤不可绕过：get/notices/private", async () => {
   assert.equal(applyFilter([priv], {}).length, 0);
   assert.equal(applyFilter([priv], { includePrivate: true }).length, 1);
 });
+
+test("内嵌过滤：黑名单好友的点赞/评论不随公开动态泄漏", async () => {
+  // sample 作者是 wxid_friend1（小明），点赞+评论者是 wxid_friend2（小红）
+  const k = new MailboxKernel({
+    channel: fakeChannel(),
+    filter: { denyAuthors: ["wxid_friend2"] },
+  });
+  const page = await k.list();
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].likes.length, 0);
+  assert.equal(page.items[0].comments.length, 0);
+  const detail = await k.get("12345678901234567890");
+  assert.equal(detail.likes.length, 0);
+  assert.equal(detail.comments.length, 0);
+  const text = await k.get("12345678901234567890", { format: "text" });
+  assert.ok(!text.includes("小红"));
+  // 关键词命中的评论同样剔除，动态本身保留
+  const k2 = new MailboxKernel({
+    channel: fakeChannel(),
+    filter: { denyKeywords: ["带我"] },
+  });
+  assert.equal((await k2.get("12345678901234567890")).comments.length, 0);
+  // 回复黑名单好友的评论保留，但对方身份不暴露
+  const replied = {
+    ...sample,
+    comments: [{ id: "1", user: "wxid_friend3", name: "阿强", text: "同意", at: 1798353700, replyTo: { user: "wxid_friend2", name: "小红" } }],
+  };
+  const ch = { ...fakeChannel(), getMoment: async () => replied };
+  const k3 = new MailboxKernel({ channel: ch, filter: { denyAuthors: ["wxid_friend2"] } });
+  const d3 = await k3.get("12345678901234567890");
+  assert.equal(d3.comments.length, 1);
+  assert.equal(d3.comments[0].replyTo, null);
+});
