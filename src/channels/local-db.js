@@ -7,7 +7,7 @@
 // com.Tencent.WCDB.Config.Cipher 对象里（4.1 还带 XOR 混淆，见报告）。
 // 本通道不做进程内存扫描（原生/Windows 专属，版本漂移大）：
 // 开发者用现成工具提取后经配置注入 keyHex / passphrase / keysFile。
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -72,6 +72,29 @@ export function keyFromKeysFile(keysFile) {
   return null;
 }
 
+// 临时明文库清理登记：解密后的明文 sns.db 只许活在进程内存期。
+// close()、缓存换新、进程 exit、SIGINT/SIGTERM 都必须删掉临时目录，
+// 否则明文朋友圈库长期留在系统临时目录。信号处理只做清理后摘掉
+// 自己并重发信号，不吞宿主的退出语义。
+const liveChannels = new Set();
+let exitHooksInstalled = false;
+function installExitHooks() {
+  if (exitHooksInstalled) return;
+  exitHooksInstalled = true;
+  const cleanupAll = () => { for (const ch of [...liveChannels]) ch.close(); };
+  process.once("exit", cleanupAll);
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    const onSignal = () => {
+      cleanupAll();
+      process.removeListener(sig, onSignal);
+      // 宿主另有信号处理时交回宿主决定退出（exit 钩子兜底清理）；
+      // 只有我们时重发信号恢复默认终止语义。
+      if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+    };
+    process.on(sig, onSignal);
+  }
+}
+
 export class LocalDbChannel {
   constructor({
     dbPath, accountDir, searchRoots, keyHex, passphrase, keysFile,
@@ -83,7 +106,7 @@ export class LocalDbChannel {
     this.passphrase = passphrase ?? null;
     this.ownUsername = ownUsername;
     this.pollMs = pollMs;
-    this._cache = null; // { stamp, db, encrypted }
+    this._cache = null; // { stamp, db, encrypted, tmpDir|null }
   }
 
   #stamp() {
@@ -96,6 +119,22 @@ export class LocalDbChannel {
     return `${st.mtimeMs}:${st.size}${wal}`;
   }
 
+  // 关库并删除临时明文目录（含 -wal/-shm）；幂等
+  #disposeCache() {
+    const cache = this._cache;
+    this._cache = null;
+    if (!cache) return;
+    try { cache.db.close(); } catch { /* 已关 */ }
+    if (cache.tmpDir) {
+      try { rmSync(cache.tmpDir, { recursive: true, force: true }); } catch { /* 尽力删 */ }
+    }
+  }
+
+  close() {
+    liveChannels.delete(this);
+    this.#disposeCache();
+  }
+
   // 打开只读库：明文库直开；加密库解密到临时文件（0600）再开，原文件不动
   #open() {
     if (!this.dbPath) {
@@ -105,11 +144,12 @@ export class LocalDbChannel {
     }
     const stamp = this.#stamp();
     if (this._cache?.stamp === stamp) return this._cache;
-    this._cache?.db.close();
+    this.#disposeCache(); // 换新前先删旧临时明文库
 
     const buf = readFileSync(this.dbPath);
     const plain = buf.subarray(0, 16).toString("latin1") === SQLITE_MAGIC;
     let db;
+    let tmpDir = null;
     if (plain) {
       db = new DatabaseSync(this.dbPath, { readOnly: true });
     } else {
@@ -125,17 +165,24 @@ export class LocalDbChannel {
       }
       const decrypted = decryptDatabase(buf, { keyHex: this.keyHex, passphrase: this.passphrase });
       const dir = mkdtempSync(join(tmpdir(), "moments-sns-"));
-      const tmpPath = join(dir, "sns.db");
-      writeFileSync(tmpPath, decrypted, { mode: 0o600 });
-      if (existsSync(`${this.dbPath}-wal`)) {
-        const wal = decryptWal(readFileSync(`${this.dbPath}-wal`), {
-          keyHex: this.keyHex, passphrase: this.passphrase, dbBuf: buf,
-        });
-        writeFileSync(`${tmpPath}-wal`, wal, { mode: 0o600 });
+      try {
+        const tmpPath = join(dir, "sns.db");
+        writeFileSync(tmpPath, decrypted, { mode: 0o600 });
+        if (existsSync(`${this.dbPath}-wal`)) {
+          const wal = decryptWal(readFileSync(`${this.dbPath}-wal`), {
+            keyHex: this.keyHex, passphrase: this.passphrase, dbBuf: buf,
+          });
+          writeFileSync(`${tmpPath}-wal`, wal, { mode: 0o600 });
+        }
+        db = new DatabaseSync(tmpPath, { readOnly: true });
+      } catch (e) {
+        try { rmSync(dir, { recursive: true, force: true }); } catch { /* 尽力删 */ }
+        throw e;
       }
-      db = new DatabaseSync(tmpPath, { readOnly: true });
+      tmpDir = dir;
     }
-    this._cache = { stamp, db, encrypted: !plain };
+    this._cache = { stamp, db, encrypted: !plain, tmpDir };
+    if (tmpDir) { liveChannels.add(this); installExitHooks(); }
     return this._cache;
   }
 

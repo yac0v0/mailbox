@@ -25,6 +25,7 @@ export async function callTool(kernel, name, args = {}) {
 export function runMcpStdio(kernel, input = process.stdin, output = process.stdout) {
   let buf = "";
   input.setEncoding("utf8");
+  input.on("end", () => kernel.close?.());
   input.on("data", async (chunk) => {
     buf += chunk;
     let idx;

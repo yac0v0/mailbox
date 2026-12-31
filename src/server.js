@@ -1,13 +1,15 @@
 // HTTP API（只读）：GET /health /status /moments /moments/:id /notices /search /article?url=
 import { createServer } from "node:http";
+import { requestAllowed } from "./http-guard.js";
 
-export function createHttpServer(kernel) {
+export function createHttpServer(kernel, opts = {}) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const send = (code, obj) => {
       res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(obj));
     };
+    if (!requestAllowed(req, opts)) return send(403, { error: "forbidden host/origin" });
     if (req.method !== "GET") return send(405, { error: "read-only: only GET" });
     try {
       if (url.pathname === "/health") return send(200, { ok: true });

@@ -12,6 +12,9 @@ export class MailboxKernel {
     this.seen = new Set();
   }
 
+  // 释放通道资源（local-db 通道借此删除临时明文库）
+  close() { this.channel.close?.(); }
+
   async list({ limit = 20, before, author, search, format = "json" } = {}) {
     const page = await this.channel.listMoments({ limit, before, author, search });
     let items = page.items.map((r) => normalizeMoment(r, this.channel.name));

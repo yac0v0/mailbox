@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, readdirSync, existsSync, utimesSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -199,4 +201,76 @@ test("增量同步轮询：新行落库后事件到达", async () => {
   ctrl.abort();
   assert.equal(seen[0].type, "moment_feed.updated");
   assert.equal(seen[0].data.latestMomentId, "444");
+});
+
+// ---- B-1 临时明文库清理 ----
+const tmpSnap = () => new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("moments-sns-")));
+const newTmpDirs = (before) => [...tmpSnap()].filter((n) => !before.has(n));
+
+test("B-1 close() 删除临时明文库，缓存换新删旧目录", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sns-test-"));
+  const plainPath = buildPlainDb(dir);
+  const encPath = join(dir, "sns-enc.db");
+  encryptFile(plainPath, encPath, { keyHex: KEY_HEX });
+
+  const before = tmpSnap();
+  const ch = new LocalDbChannel({ dbPath: encPath, keyHex: KEY_HEX });
+  await ch.listMoments({ limit: 1 });
+  const created = newTmpDirs(before);
+  assert.equal(created.length, 1, "解密应建一个临时目录");
+  assert.ok(existsSync(join(tmpdir(), created[0], "sns.db")));
+
+  // 源库 stamp 变化 -> 换新缓存，旧明文目录必须删掉
+  const future = new Date(Date.now() + 5000);
+  utimesSync(encPath, future, future);
+  await ch.listMoments({ limit: 1 });
+  assert.equal(existsSync(join(tmpdir(), created[0])), false, "旧临时明文库应已删除");
+  const afterRefresh = newTmpDirs(before);
+  assert.equal(afterRefresh.length, 1);
+
+  ch.close();
+  assert.equal(newTmpDirs(before).length, 0, "close 后不得留临时明文库");
+  ch.close(); // 幂等
+  // close 后可重新打开，再 close 仍清理
+  await ch.listMoments({ limit: 1 });
+  assert.equal(newTmpDirs(before).length, 1);
+  ch.close();
+  assert.equal(newTmpDirs(before).length, 0);
+});
+
+test("B-1 进程 exit / SIGTERM 不留临时明文库", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sns-test-"));
+  const plainPath = buildPlainDb(dir);
+  const encPath = join(dir, "sns-enc.db");
+  encryptFile(plainPath, encPath, { keyHex: KEY_HEX });
+  const modUrl = new URL("../src/channels/local-db.js", import.meta.url).href;
+  const script = `
+    import { LocalDbChannel } from ${JSON.stringify(modUrl)};
+    const ch = new LocalDbChannel({ dbPath: process.env.SNS_DB, keyHex: process.env.SNS_KEY });
+    await ch.listMoments({ limit: 1 });
+    console.log("ready");
+    if (process.env.HOLD) setInterval(() => {}, 1000);
+  `;
+  const env = { ...process.env, SNS_DB: encPath, SNS_KEY: KEY_HEX };
+
+  // 正常 exit（不 close）
+  let before = tmpSnap();
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], { env, encoding: "utf8" });
+  assert.equal(newTmpDirs(before).length, 0, "exit 后不得留临时明文库");
+
+  // SIGTERM
+  before = tmpSnap();
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script],
+    { env: { ...env, HOLD: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("子进程未就绪")), 10000);
+    child.stdout.on("data", (d) => { if (String(d).includes("ready")) { clearTimeout(t); resolve(); } });
+    child.on("error", reject);
+  });
+  assert.equal(newTmpDirs(before).length, 1, "运行中应有临时明文库");
+  const exited = new Promise((r) => child.on("exit", (code, signal) => r({ code, signal })));
+  child.kill("SIGTERM");
+  const { signal } = await exited;
+  assert.equal(signal, "SIGTERM");
+  assert.equal(newTmpDirs(before).length, 0, "SIGTERM 后不得留临时明文库");
 });

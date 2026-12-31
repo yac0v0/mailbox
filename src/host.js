@@ -7,6 +7,7 @@ import { readFile, writeFile, existsSync } from "node:fs";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { dirname, join, normalize } from "node:path";
+import { requestAllowed } from "./http-guard.js";
 
 const execFileP = promisify(execFile);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,6 +31,7 @@ export function createHostServer(kernel, opts = {}) {
       res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(obj));
     };
+    if (!requestAllowed(req, opts)) return send(403, { error: "forbidden host/origin" });
     try {
       // ---- 静态前端包 ----
       if (req.method === "GET" && (url.pathname === "/" || url.pathname.startsWith("/frontend/"))) {

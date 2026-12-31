@@ -28,12 +28,18 @@ export function decodeContent(content) {
 }
 
 // ---- 极小 XML 解析（元素/属性/CDATA/实体），够 TimelineObject 用，零依赖 ----
+// 越界/代理区/空码点实体（如 &#x110000;）换成 U+FFFD，绝不抛错丢整条动态
+function safeCodePoint(n) {
+  return Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+    ? String.fromCodePoint(n)
+    : "\uFFFD";
+}
 function unescapeXml(s) {
   return s
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => safeCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => safeCodePoint(parseInt(d, 10)))
     .replace(/&amp;/g, "&");
 }
 

@@ -247,10 +247,16 @@ function decodeJsString(s) {
 }
 function stripTags(s) { return String(s).replace(/<[^>]+>/g, ""); }
 function cleanText(s) { return s ? decodeEntities(stripTags(String(s))).replace(/\s+/g, " ").trim() : ""; }
+// 越界/代理区实体换 U+FFFD，不抛错丢整篇文章
+function safeCodePoint(n) {
+  return Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+    ? String.fromCodePoint(n)
+    : "\uFFFD";
+}
 function decodeEntities(s) {
   return String(s)
     .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+    .replace(/&#(\d+);/g, (_, n) => safeCodePoint(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => safeCodePoint(parseInt(h, 16)));
 }
