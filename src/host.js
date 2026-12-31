@@ -98,6 +98,13 @@ export function createHostServer(kernel, opts = {}) {
       }
       const m = url.pathname.match(/^\/api\/moments\/(\d+)$/);
       if (m) return send(200, await kernel.get(m[1]));
+      if (url.pathname === "/api/article") {
+        const target = url.searchParams.get("url");
+        if (!target) return send(400, { error: "missing url", code: "bad_url" });
+        const format = url.searchParams.get("format") ?? "json";
+        const r = await kernel.readArticle(target, { format });
+        return send(200, typeof r === "string" ? { format, content: r } : r);
+      }
       if (url.pathname === "/api/notices") {
         return send(200, await kernel.notices({ limit: Number(url.searchParams.get("limit") ?? 20) }));
       }

@@ -42,7 +42,7 @@ test("内核 list/get + MCP 工具", async () => {
   const k = new MailboxKernel({ channel: fakeChannel() });
   const page = await k.list({ format: "text" });
   assert.ok(page.items[0].includes("小明"));
-  assert.equal(TOOLS.length, 6);
+  assert.equal(TOOLS.length, 7);
   assert.ok(TOOLS.every((t) => !/like|comment|post|send/.test(t.name) || t.name === "moments_notices"));
   const r = await callTool(k, "moments_status");
   assert.equal(r.daemonUp, true);

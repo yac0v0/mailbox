@@ -2,11 +2,13 @@
 // 新通道（本地数据库等）只需实现 listMoments/getMoment/listNotices/status/events 同名接口。
 import { normalizeMoment, normalizeNotice, summarizeMoment } from "./model.js";
 import { applyFilter, applyNoticeFilter } from "./filter.js";
+import { fetchArticle, articleToMarkdown, articleToText } from "./article.js";
 
 export class MailboxKernel {
-  constructor({ channel, filter = {} }) {
+  constructor({ channel, filter = {}, articleFetcher = fetchArticle }) {
     this.channel = channel;
     this.filter = filter;
+    this.articleFetcher = articleFetcher;
     this.seen = new Set();
   }
 
@@ -43,6 +45,23 @@ export class MailboxKernel {
   async notices({ limit = 20, before, unread } = {}) {
     const page = await this.channel.listNotices({ limit, before, unread });
     return { items: applyNoticeFilter(page.items.map(normalizeNotice), this.filter), next: page.next };
+  }
+
+  // 公众号文章只读阅读：公开页面解析，不点赞/评论/关注，不绕验证与付费墙。
+  // 隐私过滤：denyAuthors 命中公众号名/作者、denyKeywords 命中标题/正文时拒绝返回。
+  async readArticle(url, { format = "json" } = {}) {
+    const a = await this.articleFetcher(url);
+    const deny = new Set(this.filter.denyAuthors ?? []);
+    const keywords = this.filter.denyKeywords ?? [];
+    if (deny.has(a.account) || deny.has(a.author) ||
+        keywords.some((k) => (a.title ?? "").includes(k) || a.text.includes(k))) {
+      const e = new Error("article filtered by privacy settings");
+      e.status = 404; e.code = "filtered";
+      throw e;
+    }
+    if (format === "markdown") return articleToMarkdown(a);
+    if (format === "text") return articleToText(a);
+    return a;
   }
 
   async status() {

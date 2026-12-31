@@ -1,4 +1,4 @@
-// HTTP API（只读）：GET /health /status /moments /moments/:id /notices /search
+// HTTP API（只读）：GET /health /status /moments /moments/:id /notices /search /article?url=
 import { createServer } from "node:http";
 
 export function createHttpServer(kernel) {
@@ -26,6 +26,13 @@ export function createHttpServer(kernel) {
         return send(200, await kernel.search(url.searchParams.get("q") ?? "", {
           limit: Number(url.searchParams.get("limit") ?? 20),
         }));
+      }
+      if (url.pathname === "/article") {
+        const target = url.searchParams.get("url");
+        if (!target) return send(400, { error: "missing url", code: "bad_url" });
+        const format = url.searchParams.get("format") ?? "json";
+        const r = await kernel.readArticle(target, { format });
+        return send(200, typeof r === "string" ? { format, content: r } : r);
       }
       if (url.pathname === "/notices") {
         return send(200, await kernel.notices({ limit: Number(url.searchParams.get("limit") ?? 20) }));

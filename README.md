@@ -47,6 +47,7 @@ node bin/mailbox.js serve     # 默认前端 + 只读 API: http://127.0.0.1:6180
 node bin/mailbox.js status    # CLI 状态
 node bin/mailbox.js list 20   # CLI 时间线
 node bin/mailbox.js sync      # 增量同步监听
+node bin/mailbox.js article <mp.weixin.qq.com 文章链接>  # 只读阅读公众号文章（Markdown）
 node bin/mailbox-mcp.js       # MCP server (stdio)
 npm test                      # 测试
 ```
@@ -73,12 +74,15 @@ npm test                      # 测试
 | `GET /api/moments?limit=&before=&author=&search=` | 时间线分页 / 搜索 |
 | `GET /api/moments/:id` | 单条详情 |
 | `GET /api/notices` | 互动通知 |
+| `GET /api/article?url=&format=json\|text\|markdown` | 只读阅读公众号文章（标题/公众号/作者/发布时间/正文/图片） |
 | `GET /api/events` | 增量同步 SSE |
 | `GET/PUT /api/filter` | 隐私过滤配置 |
 
 ## MCP 工具
 
-`moments_list` / `moments_get` / `moments_search` / `moments_by_friend` / `moments_notices` / `moments_status`，默认文本摘要，图片给 `moment://` 引用。
+`moments_list` / `moments_get` / `moments_search` / `moments_by_friend` / `moments_notices` / `moments_status` / `read_official_article`，默认文本摘要，图片给 `moment://` 引用。
+
+`read_official_article` 输入 `mp.weixin.qq.com` 文章链接，返回标题、公众号名、作者、发布时间、正文（干净文本/Markdown）与图片链接。只抓公开页面：不带登录态、不点赞/评论/关注、不绕环境验证与付费墙，被拦时明说错误码（`verify_required` / `deleted` / `paywalled` 等）。隐私过滤同样生效：`denyAuthors` 命中公众号名/作者、`denyKeywords` 命中标题/正文时拒绝返回。
 
 ## 隐私过滤
 

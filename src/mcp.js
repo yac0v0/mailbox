@@ -5,6 +5,7 @@ export const TOOLS = [
   { name: "moments_search", description: "在已同步的朋友圈里按关键词搜索", inputSchema: { type: "object", required: ["keyword"], properties: { keyword: { type: "string" }, limit: { type: "integer", default: 20 } } } },
   { name: "moments_by_friend", description: "读取某个好友的朋友圈相册", inputSchema: { type: "object", required: ["author"], properties: { author: { type: "string" }, limit: { type: "integer", default: 20 } } } },
   { name: "moments_notices", description: "读取朋友圈互动通知（谁赞了/评论了你）", inputSchema: { type: "object", properties: { limit: { type: "integer", default: 20 } } } },
+  { name: "read_official_article", description: "只读阅读公众号文章：输入 mp.weixin.qq.com 链接，返回标题/公众号/作者/发布时间/正文/图片；不点赞评论关注，不绕验证与付费墙", inputSchema: { type: "object", required: ["url"], properties: { url: { type: "string" }, format: { type: "string", enum: ["json", "text", "markdown"], default: "markdown" } } } },
   { name: "moments_status", description: "查看登录/同步状态与未读通知数", inputSchema: { type: "object", properties: {} } },
 ];
 
@@ -15,6 +16,7 @@ export async function callTool(kernel, name, args = {}) {
     case "moments_search": return kernel.search(args.keyword, { limit: args.limit ?? 20 });
     case "moments_by_friend": return kernel.byFriend(args.author, { limit: args.limit ?? 20 });
     case "moments_notices": return kernel.notices({ limit: args.limit ?? 20 });
+    case "read_official_article": return kernel.readArticle(args.url, { format: args.format ?? "markdown" });
     case "moments_status": return kernel.status();
     default: throw new Error(`unknown tool ${name}`);
   }
